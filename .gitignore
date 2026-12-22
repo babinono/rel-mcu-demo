@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+sv/work/
+sv/h_matrix.svh
+sv/event_params.svh

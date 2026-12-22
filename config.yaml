@@ -1,0 +1,112 @@
+# rel-mcu-demo configuration
+# EVERY numeric parameter below is ILLUSTRATIVE, NOT CALIBRATED.
+# Units: micrometers (um), femtocoulombs (fC), picoseconds (ps), unless noted.
+# These values were chosen to produce a demo-able mix of single- and multi-bit
+# upsets; they are not derived from any measured device, process, or dataset.
+
+array:
+  rows: 32                      # illustrative
+  cols_per_word: 39             # Hsiao SECDED (39,32): 32 data + 7 check bits
+  words_per_row: 8               # illustrative -> 312 physical columns/row
+  pitch_x_um: 1.0                # cell pitch along columns, illustrative
+  pitch_y_um: 0.5                # cell pitch along rows, illustrative
+  tap_spacing_rows: 16           # well-tap period, illustrative
+
+collection:
+  depth_um: 1.0                  # only charge deposited at z in [0, depth_um] is counted, illustrative
+
+attention:
+  lambda_um: 0.3                 # Gaussian kernel width, illustrative. Tuned down from an
+                                  # initial 0.5 um so single alpha tracks stay single-bit
+                                  # (see "Tuning" note below).
+  eta: 0.3                       # direct-collection efficiency, illustrative
+  beta: 0.001                    # well-funneling efficiency, illustrative. Tuned down from
+                                  # an initial 0.02: at 0.02 the well term alone flooded
+                                  # most of a struck tap block with charge above Qcrit,
+                                  # producing unrealistically huge multiplicities (tens of
+                                  # bits per neutron event). See "Tuning" note below.
+  well_decay_um: 3.0             # well term decay length, illustrative
+  sparse_cutoff_lambdas: 4.0     # spatial-hash cutoff = cutoff_lambdas * lambda_um
+
+discretization:
+  step_um: 0.05                  # track segment discretization step, illustrative
+
+qcrit:
+  default_fC: 1.0                # illustrative; UI slider spans 0.5-10 fC. Tuned down from
+                                  # an initial 2.0 fC -- see "Tuning" note below.
+  slider_min_fC: 0.5
+  slider_max_fC: 10.0
+
+synthetic_alpha:
+  # Simple Bragg-like profile: dQ/dx rises linearly from lo to hi over the range.
+  # Labeled illustrative -- NOT a measured/simulated Bragg curve.
+  range_um: 20.0
+  dqdx_lo_fC_per_um: 4.0
+  dqdx_hi_fC_per_um: 14.0        # tuned down slightly from an initial 16.0, see below
+
+synthetic_neutron:
+  vertex_depth_min_um: 0.0
+  vertex_depth_max_um: 2.0
+  secondaries_min: 2
+  secondaries_max: 3             # tuned down from an initial 4, see below
+  secondary_range_min_um: 0.5
+  secondary_range_max_um: 2.0    # tuned down from an initial 5.0, see below
+  dqdx_min_fC_per_um: 10.0
+  dqdx_max_fC_per_um: 22.0       # tuned down from an initial 110.0, see below
+
+# --- Tuning note -----------------------------------------------------------
+# The brief asked for defaults where alpha events are mostly single-bit and
+# neutron events often flip 2..8 bits. The first pass at these parameters
+# (qcrit 2.0 fC, lambda 0.5 um, beta 0.02, neutron secondaries up to 4 with
+# range up to 5 um and dQ/dx up to 110 fC/um) produced two problems on a
+# 1500-event trial campaign: (1) alphas almost never exceeded Qcrit at all
+# (99.96% of alpha events flipped zero bits -- the kernel was too spread out
+# and Qcrit too high relative to the charge an alpha track deposits within
+# the 1 um collection depth), and (2) neutron events were wildly
+# over-dispersed (mean ~12.6 flipped bits/event, max 47, 66% of events above
+# 8 bits) because the well term (beta * Q_segment_total * exp(-d/well_decay))
+# could flood an entire 16-row tap block once several secondaries deposited
+# a few hundred fC total in one well segment. The values above are the
+# result of a small manual search (see the campaign re-run that produced
+# this file) that keeps alpha mostly single-bit (~65% zero, ~35% single,
+# ~1% multi-bit) and neutron events landing in the 2-8 bit band most of the
+# time (~61% of neutron events, 0% above 8, max 9) at the default Qcrit.
+# Every one of these remains illustrative, not calibrated.
+
+current_pulse:
+  # Illustrative double-exponential SPICE-style injection pulse for display only.
+  # A full model would use a bias-dependent pulse shape (see README roadmap);
+  # this demo does NOT implement that.
+  tr_ps: 5.0
+  tf_ps: 150.0
+
+campaign:
+  n_events: 5000
+  alpha_fraction: 0.5             # fraction of events that are alpha vs neutron
+  master_seed: 20260101
+  interleave_degrees: [1, 2, 4, 8]
+
+interleave:
+  default_degree: 4
+
+# --- 64-bit-word array tier -------------------------------------------------
+# 32 words, each 64 data bits, protected by Hsiao SECDED(73,64) (see
+# mcu/ecc.py: SECDED_64 -- 9 check bits, one more than a bit-optimal 8-check
+# SECDED(72,64) design, because of the simple weight-3-column construction
+# used here). One word per row, so there is nothing for bit-interleaving to
+# do: a correlated multi-cell strike within a row always lands in that row's
+# single word no matter what degree you'd pick. interleave_degrees is [1]
+# only for that reason, not a oversight -- see README.
+array_64:
+  rows: 32                      # 32 words
+  cols_per_word: 73             # Hsiao SECDED(73,64): 64 data + 9 check bits
+  words_per_row: 1              # one word per row -> interleaving is moot, see above
+  pitch_x_um: 1.0                # illustrative, same as the 39-bit array
+  pitch_y_um: 0.5                # illustrative
+  tap_spacing_rows: 16           # illustrative
+
+campaign_64:
+  n_events: 5000
+  alpha_fraction: 0.5
+  master_seed: 20260101
+  interleave_degrees: [1]
