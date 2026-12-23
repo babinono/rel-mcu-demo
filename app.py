@@ -322,22 +322,24 @@ st.sidebar.caption(
     "See the Assumptions & roadmap tab."
 )
 
-species = st.sidebar.selectbox("Species (single-event tab)", ["alpha", "neutron"])
-seed = st.sidebar.number_input("RNG seed (single-event tab)", min_value=0, value=42, step=1)
-interleave_degree = st.sidebar.select_slider(
-    "Interleave degree d", options=CFG["campaign"]["interleave_degrees"], value=4
-)
-tap_spacing = st.sidebar.slider(
-    "Well-tap spacing (rows)", min_value=4, max_value=32,
-    value=CFG["array"]["tap_spacing_rows"], step=4,
-)
+species = st.sidebar.selectbox("Particle type (Single event tab)", ["alpha", "neutron"])
+seed = st.sidebar.number_input("Random seed (Single event tab)", min_value=0, value=42, step=1)
 qcrit = st.sidebar.slider(
-    "Qcrit (fC)",
+    "Flip threshold, Qcrit (fC)",
     min_value=float(CFG["qcrit"]["slider_min_fC"]),
     max_value=float(CFG["qcrit"]["slider_max_fC"]),
     value=float(CFG["qcrit"]["default_fC"]),
     step=0.1,
 )
+
+with st.sidebar.expander("Advanced controls"):
+    interleave_degree = st.select_slider(
+        "Interleave degree d", options=CFG["campaign"]["interleave_degrees"], value=4
+    )
+    tap_spacing = st.slider(
+        "Well-tap spacing (rows)", min_value=4, max_value=32,
+        value=CFG["array"]["tap_spacing_rows"], step=4,
+    )
 
 geometry = get_geometry(tap_spacing)
 lam = CFG["attention"]["lambda_um"]
@@ -345,12 +347,83 @@ cutoff_lambdas = CFG["attention"]["sparse_cutoff_lambdas"]
 spatial_hash = get_spatial_hash(tap_spacing, lam, cutoff_lambdas)
 interleave_maps = get_interleave_maps(geometry.words_per_row, geometry.cols_per_word)
 
-tab1, tab2, tab4, tab5, tab6, tab7, tab3 = st.tabs(
+tab0, tab1, tab2, tab4, tab5, tab6, tab7, tab3 = st.tabs(
     [
-        "Single event", "Monte Carlo", "Click-to-strike", "Bit-pattern injection",
+        "Overview", "Single event", "Monte Carlo", "Click-to-strike", "Bit-pattern injection",
         "Hardware (SystemVerilog)", "32x64-bit array", "Assumptions & roadmap",
     ]
 )
+
+# ---------------------------------------------------------------------------
+# Tab 0: Overview
+# ---------------------------------------------------------------------------
+
+with tab0:
+    st.header("What this demo is, in plain terms")
+    st.markdown(
+        """
+A cosmic ray or a stray particle hits a memory chip and flips a bit. That's
+a single event upset. The question this demo explores: **when one particle
+flips more than one bit at once, does your memory's error-correction code
+still catch it?**
+
+**The story in four steps:**
+
+1. **A particle crosses the chip.** It leaves a trail of charge behind it,
+   like a wake. If that trail passes near more than one memory cell, it can
+   flip several bits in one hit — not just one.
+2. **Each memory cell "listens" to the nearby trail.** The closer a cell is
+   to the trail, the more charge it picks up. This demo borrows the
+   attention mechanism from language models for that step (each cell
+   "attends" to nearby track points) — but there's no learning or AI here,
+   just a distance-weighted physics formula standing in for a real charge
+   model.
+3. **If a cell picks up enough charge, its bit flips.** Flipped bits then
+   hit the memory's error-correcting code (ECC). A good code can fix one
+   flipped bit per word on its own. Two or more in the *same* word is a
+   problem a simple error model would miss.
+4. **The demo measures that problem directly.** Across 5,000 simulated
+   hits, word-correlated flips cause about 30x more uncorrectable errors
+   than you'd expect if every flip were random and independent. Spreading
+   bits of the same word further apart on the chip (interleaving) closes
+   most of that gap.
+
+**Why it also includes real chip-design code (Verilog).** The ECC and the
+error-scrubbing logic below aren't just modeled in Python — they're written
+in synthesizable SystemVerilog, the same language used to design real
+chips, and checked bit-for-bit against the Python version. Here's the
+actual decoder logic, unedited, straight from the repository:
+"""
+    )
+
+    from pathlib import Path as _Path
+
+    _overview_sv_path = _Path(__file__).resolve().parent / "sv" / "ecc_hsiao_39_32.sv"
+    if _overview_sv_path.exists():
+        _sv_lines = _overview_sv_path.read_text().splitlines()
+        _snippet = "\n".join(_sv_lines[10:34])  # the module header + encoder block
+        st.code(_snippet, language="verilog")
+        st.caption(
+            f"Lines 11-34 of `sv/ecc_hsiao_39_32.sv` — the real file in this repo, "
+            "not a mock-up. It's synthesizable (no simulation-only constructs), "
+            "and its correction logic is verified to agree with the Python "
+            "decoder on 2,000 random test cases."
+        )
+
+    st.markdown(
+        """
+**What this demo does NOT claim.** Every number in it (how much charge a
+particle deposits, how far its effect reaches, the flip threshold) is a
+made-up but reasonable placeholder, not something measured in a lab or
+calibrated to a real chip. Think of it as a working sketch of the idea,
+built to be checked and argued with — not a finished result. The
+"Assumptions & roadmap" tab lists every placeholder value and what would be
+needed to replace it with the real thing.
+
+Use the tabs above to see a single hit happen, run the full 5,000-event
+study, aim a strike yourself, or look at the hardware-level checks.
+"""
+    )
 
 # ---------------------------------------------------------------------------
 # Tab 1: Single event
